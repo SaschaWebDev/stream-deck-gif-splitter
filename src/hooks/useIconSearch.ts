@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { searchIcons } from '../services/iconify';
+import { getCachedIcon, loadIcons, searchIcons } from '../services/iconify';
 
 const DEBOUNCE_MS = 400;
 const DEFAULT_QUERY = 'arrow';
@@ -25,7 +25,10 @@ export function useIconSearch() {
 
     try {
       const res = await searchIcons(q.trim() || DEFAULT_QUERY, start, controller.signal);
-      setIcons((prev) => (append ? [...prev, ...res.icons] : res.icons));
+      // Fetch the icons' SVG data in bulk (one request per icon set) before showing them
+      await loadIcons(res.icons, controller.signal);
+      const loaded = res.icons.filter((id) => getCachedIcon(id));
+      setIcons((prev) => (append ? [...prev, ...loaded] : loaded));
       const end = start + res.icons.length;
       setNextStart(end);
       setHasMore(res.icons.length > 0 && end < res.total);

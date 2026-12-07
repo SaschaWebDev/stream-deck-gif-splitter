@@ -1,5 +1,5 @@
 import type { ResultsPanelProps, SplitResult, TileIcon } from '../types';
-import { buildIconSvgUrl } from '../services/iconify';
+import { getIconDataUrl } from '../services/iconify';
 import { computeIconBox, isFfmpegIcon } from '../services/iconOverlay';
 import { ICON_DRAG_MIME } from '../utils/iconDrag';
 
@@ -7,8 +7,9 @@ function IconPreview({ icon }: { icon: TileIcon }) {
   const label = icon.label.trim();
   // Percent-based box mirrors the export layout (tiles are square in the mockup)
   const box = computeIconBox(100, 100, icon.scale, label.length > 0);
+  // Iconify icons are always loaded by the picker before they can be applied
   const src = icon.source.kind === 'iconify'
-    ? buildIconSvgUrl(icon.source.id, icon.color)
+    ? getIconDataUrl(icon.source.id, icon.color) ?? undefined
     : icon.source.url;
   const shadow = icon.shadow && !isFfmpegIcon(icon);
   return (
@@ -17,7 +18,6 @@ function IconPreview({ icon }: { icon: TileIcon }) {
         className={`hw-tile-icon${shadow ? ' hw-tile-icon-shadow' : ''}`}
         src={src}
         alt=''
-        crossOrigin={icon.source.kind === 'iconify' ? 'anonymous' : undefined}
         draggable={false}
         style={{ left: `${box.x}%`, top: `${box.y}%`, width: `${box.w}%`, height: `${box.h}%` }}
       />

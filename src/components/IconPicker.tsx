@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { useIconSearch } from '../hooks/useIconSearch';
 import { ACCEPTED_ICON_TYPES } from '../hooks/useTileIcons';
-import { buildIconSvgUrl } from '../services/iconify';
+import { getIconDataUrl } from '../services/iconify';
 import { MAX_ICON_SCALE, MIN_ICON_SCALE, isFfmpegIcon } from '../services/iconOverlay';
 import { ICON_DRAG_MIME, encodeIconDrag, type IconDragPayload } from '../utils/iconDrag';
 import type { TileIcon, TileIconSource } from '../types';
@@ -224,10 +224,8 @@ export function IconPicker({
             aria-disabled={!canApply}
           >
             <img
-              src={buildIconSvgUrl(id, THUMB_COLOR)}
+              src={getIconDataUrl(id, THUMB_COLOR) ?? undefined}
               alt={id}
-              crossOrigin='anonymous'
-              loading='lazy'
               width={32}
               height={32}
             />
