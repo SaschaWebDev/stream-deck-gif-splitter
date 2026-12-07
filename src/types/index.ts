@@ -2,6 +2,7 @@ import type { RefObject } from 'react';
 
 export type { SplitResult, SplitProgress } from '../services/ffmpeg';
 export type { Preset } from '../constants/presets';
+export type { TilePosition } from '../services/streamDeckProfile';
 
 export type AppMode = 'splitter' | 'screensaver';
 
@@ -110,8 +111,10 @@ export interface ResultsPanelProps {
   scaledGap: number;
   zipping: boolean;
   zippingProfile: boolean;
+  entryPos: import('../services/streamDeckProfile').TilePosition;
   resultsRef: RefObject<HTMLDivElement | null>;
   onTileLoad: () => void;
   onDownloadZip: () => void;
   onDownloadProfile: () => void;
+  onEntryPosChange: (pos: import('../services/streamDeckProfile').TilePosition) => void;
 }

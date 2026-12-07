@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
 import JSZip from 'jszip';
-import { generateStreamDeckProfile } from '../services/streamDeckProfile';
+import { generateStreamDeckProfile, type TilePosition } from '../services/streamDeckProfile';
 import { generateZipFolderName, generateProfileFileName } from '../utils/filename';
 import type { SplitResult } from '../services/ffmpeg';
 import type { Preset } from '../constants/presets';
@@ -38,6 +38,7 @@ export function useDownload() {
     results: SplitResult[],
     file: File,
     preset: Preset,
+    entryPos: TilePosition,
   ) => {
     if (results.length === 0) return;
     setZippingProfile(true);
@@ -45,7 +46,7 @@ export function useDownload() {
       const baseName = file.name.replace(/\.gif$/i, '');
       const timestamp = Math.floor(Date.now() / 1000);
       const profileFileName = generateProfileFileName(file.name, preset.label, timestamp);
-      const blob = await generateStreamDeckProfile(results, baseName, preset.model);
+      const blob = await generateStreamDeckProfile(results, baseName, preset.model, entryPos);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;

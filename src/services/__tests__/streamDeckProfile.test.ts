@@ -1,4 +1,4 @@
-import { encodePageFolder, buildChildPageManifest } from '../streamDeckProfile';
+import { encodePageFolder, buildChildPageManifest, buildParentPageManifest } from '../streamDeckProfile';
 import type { SplitResult } from '../ffmpeg';
 import { describe, it, expect } from 'vitest';
 
@@ -72,5 +72,24 @@ describe('buildChildPageManifest', () => {
     const manifest = buildChildPageManifest(tiles, 'Test') as ChildManifest;
 
     expect(manifest.Controllers[0].Actions['0,0'].States[0].Image).toBe('Images/tile_0_0.gif');
+  });
+});
+
+describe('buildParentPageManifest', () => {
+  type Manifest = { Controllers: { Actions: Record<string, { UUID: string; Settings: { ProfileUUID: string } }> }[] };
+
+  it('places the GIF entry button at (0,0) by default', () => {
+    const manifest = buildParentPageManifest('child-uuid') as Manifest;
+    const actions = manifest.Controllers[0].Actions;
+    expect(Object.keys(actions)).toEqual(['0,0']);
+    expect(actions['0,0'].UUID).toBe('com.elgato.streamdeck.profile.openchild');
+  });
+
+  it('places the GIF entry button at the requested position only', () => {
+    const manifest = buildParentPageManifest('child-uuid', { col: 3, row: 1 }) as Manifest;
+    const actions = manifest.Controllers[0].Actions;
+    expect(Object.keys(actions)).toEqual(['3,1']);
+    expect(actions['3,1'].UUID).toBe('com.elgato.streamdeck.profile.openchild');
+    expect(actions['3,1'].Settings.ProfileUUID).toBe('child-uuid');
   });
 });

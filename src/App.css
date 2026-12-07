@@ -811,6 +811,28 @@
   box-shadow: 0 0 4px rgba(59, 130, 246, 0.3);
 }
 
+.hw-entry-position {
+  flex-basis: 100%;
+  align-items: flex-end;
+  margin-top: 0;
+}
+
+.hw-grid-pos-pick {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  cursor: pointer;
+}
+
+.hw-grid-pos-pick:hover:not(.hw-grid-pos-active) {
+  border-color: #3b82f6;
+}
+
+.hw-grid-pos-pick:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 1px;
+}
+
 .hw-grid-arrow {
   display: flex;
   align-items: center;

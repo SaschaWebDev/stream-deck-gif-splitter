@@ -16,10 +16,12 @@ export function ResultsPanel({
   scaledGap,
   zipping,
   zippingProfile,
+  entryPos,
   resultsRef,
   onTileLoad,
   onDownloadZip,
   onDownloadProfile,
+  onEntryPosChange,
 }: ResultsPanelProps) {
   // When custom grid is active and smaller, show the full device grid
   const showFullDevice = customGridEnabled && (preset.cols < basePreset.cols || preset.rows < basePreset.rows);
@@ -61,6 +63,30 @@ export function ResultsPanel({
                   </button>
                 )}
               </div>
+              {!basePreset.variableGrid && (
+                <div className='hw-grid-position hw-entry-position'>
+                  <span className='hw-label'>Profile GIF button position</span>
+                  <div className='hw-grid-pos-mini' role='group' aria-label='Profile GIF button position'>
+                    {Array.from({ length: basePreset.rows }, (_, r) => (
+                      <div key={r} className='hw-grid-pos-row'>
+                        {Array.from({ length: basePreset.cols }, (_, c) => {
+                          const active = entryPos.col === c && entryPos.row === r;
+                          return (
+                            <button
+                              key={c}
+                              type='button'
+                              className={`hw-grid-pos-cell hw-grid-pos-pick${active ? ' hw-grid-pos-active' : ''}`}
+                              aria-label={`Column ${c + 1}, row ${r + 1}`}
+                              aria-pressed={active}
+                              onClick={() => onEntryPosChange({ col: c, row: r })}
+                            />
+                          );
+                        })}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

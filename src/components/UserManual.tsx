@@ -51,7 +51,11 @@ export function UserManual() {
             will automatically detect it and prompt you to install it.
             This creates a separate profile alongside your existing ones,
             so you can use it as a starting point or just preview how the
-            animated background looks on your device.
+            animated background looks on your device. The profile opens on
+            a page with a single &quot;GIF&quot; button that leads to the
+            animated background &mdash; use the &quot;Profile GIF button
+            position&quot; grid next to the download button to choose which
+            key it sits on.
           </p>
           <p>
             Check out{' '}

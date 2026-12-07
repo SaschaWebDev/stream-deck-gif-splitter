@@ -1,6 +1,11 @@
 import JSZip from 'jszip';
 import type { SplitResult } from './ffmpeg';
 
+export interface TilePosition {
+  col: number;
+  row: number;
+}
+
 const BASE32HEX = '0123456789ABCDEFGHIJKLMNOPQRSTUV';
 
 /**
@@ -44,14 +49,15 @@ function buildRootManifest(
   };
 }
 
-function buildParentPageManifest(
+export function buildParentPageManifest(
   childProfileUUID: string,
+  entryPos: TilePosition = { col: 0, row: 0 },
 ): Record<string, unknown> {
   return {
     Controllers: [
       {
         Actions: {
-          '0,0': {
+          [`${entryPos.col},${entryPos.row}`]: {
             ActionID: crypto.randomUUID(),
             LinkedTitle: false,
             Name: 'Create Folder',
@@ -157,6 +163,7 @@ export async function generateStreamDeckProfile(
   results: SplitResult[],
   profileName: string,
   deviceModel: string,
+  entryPos?: TilePosition,
 ): Promise<Blob> {
   const rootUUID = crypto.randomUUID().toUpperCase();
   const parentPageUUID = crypto.randomUUID();
@@ -166,7 +173,7 @@ export async function generateStreamDeckProfile(
   const encodedChildFolder = encodePageFolder(childPageUUID);
 
   const rootManifest = buildRootManifest(profileName, parentPageUUID, deviceModel);
-  const parentPageManifest = buildParentPageManifest(childPageUUID);
+  const parentPageManifest = buildParentPageManifest(childPageUUID, entryPos);
   const childPageManifest = buildChildPageManifest(results, profileName);
 
   const rootManifestJson = JSON.stringify(rootManifest);

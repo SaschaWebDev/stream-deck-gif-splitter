@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { useFileUpload } from './hooks/useFileUpload';
 import { useDeviceConfig } from './hooks/useDeviceConfig';
 import { useGifProcessor } from './hooks/useGifProcessor';
@@ -16,7 +16,7 @@ import { CropPreview } from './components/CropPreview';
 import { ResultsPanel } from './components/ResultsPanel';
 import { ScreensaverPanel } from './components/ScreensaverPanel';
 import { UserManual } from './components/UserManual';
-import type { AppMode } from './types';
+import type { AppMode, TilePosition } from './types';
 import './App.css';
 
 function App() {
@@ -42,6 +42,7 @@ function App() {
   const [appMode, setAppMode] = useState<AppMode>('splitter');
   const [screensaverFrameTime, setScreensaverFrameTime] = useState(0);
   const [screensaverFramePreview, setScreensaverFramePreview] = useState<string | null>(null);
+  const [rawEntryPos, setEntryPos] = useState<TilePosition>({ col: 0, row: 0 });
   const trimRangeRef = useRef<{ start: number; end: number } | null>(null);
   const cropOffsetRef = useRef<{ x: number; y: number } | null>(null);
   const screensaverFrameTimeRef = useRef(0);
@@ -435,6 +436,12 @@ function App() {
     }
   }, [file, appMode, preset, gap, performSplit, performGenerateScreensaver]);
 
+  // Keep the profile's GIF entry button on the device when switching to a smaller preset
+  const entryPos = useMemo<TilePosition>(() => ({
+    col: Math.min(rawEntryPos.col, basePreset.cols - 1),
+    row: Math.min(rawEntryPos.row, basePreset.rows - 1),
+  }), [rawEntryPos, basePreset.cols, basePreset.rows]);
+
   const handleDownloadZip = useCallback(() => {
     if (file) downloadZip(results, file, cutoffMode);
   }, [file, results, cutoffMode, downloadZip]);
@@ -445,8 +452,8 @@ function App() {
     const offsetResults = customGridEnabled
       ? results.map((r) => ({ ...r, col: r.col + gridOffsetCol, row: r.row + gridOffsetRow }))
       : results;
-    downloadProfile(offsetResults, file, preset);
-  }, [file, results, preset, customGridEnabled, gridOffsetCol, gridOffsetRow, downloadProfile]);
+    downloadProfile(offsetResults, file, preset, entryPos);
+  }, [file, results, preset, customGridEnabled, gridOffsetCol, gridOffsetRow, entryPos, downloadProfile]);
 
   return (
     <div className='hw-page'>
@@ -602,10 +609,12 @@ function App() {
               scaledGap={scaledGap}
               zipping={zipping}
               zippingProfile={zippingProfile}
+              entryPos={entryPos}
               resultsRef={resultsRef}
               onTileLoad={handleTileLoad}
               onDownloadZip={handleDownloadZip}
               onDownloadProfile={handleDownloadProfile}
+              onEntryPosChange={setEntryPos}
             />
           ) : (
             <ScreensaverPanel
