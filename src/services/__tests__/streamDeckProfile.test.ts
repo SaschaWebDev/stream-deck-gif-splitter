@@ -1,4 +1,11 @@
-import { encodePageFolder, buildChildPageManifest, buildParentPageManifest } from '../streamDeckProfile';
+import {
+  encodePageFolder,
+  buildChildPageManifest,
+  buildParentPageManifest,
+  tileImageName,
+  BACK_TO_PARENT_UUID,
+  WALLPAPER_ACTION_UUID,
+} from '../streamDeckProfile';
 import type { SplitResult } from '../ffmpeg';
 import { describe, it, expect } from 'vitest';
 
@@ -91,5 +98,65 @@ describe('buildParentPageManifest', () => {
     expect(Object.keys(actions)).toEqual(['3,1']);
     expect(actions['3,1'].UUID).toBe('com.elgato.streamdeck.profile.openchild');
     expect(actions['3,1'].Settings.ProfileUUID).toBe('child-uuid');
+  });
+});
+
+describe('buildChildPageManifest: Stream Deck 7 import compatibility', () => {
+  type Action = {
+    UUID: string;
+    Plugin?: { Name: string; UUID: string; Version: string };
+    Actions?: unknown[];
+    States: { Image: string; ShowTitle: boolean; Title?: string }[];
+  };
+  type Manifest = { Controllers: { Actions: Record<string, Action> }[] };
+  const grid = (cols: number, rows: number, type = 'image/gif'): SplitResult[] =>
+    Array.from({ length: cols * rows }, (_, i) => ({
+      col: i % cols,
+      row: Math.floor(i / cols),
+      blob: new Blob([], { type }),
+      url: '',
+      filename: `t${i}`,
+    }));
+  const actionsOf = (m: Record<string, unknown>) => (m as Manifest).Controllers[0].Actions;
+
+  it('has exactly one back action, at 0,0 (Stream Deck 7 drops extra back actions on import)', () => {
+    const actions = actionsOf(buildChildPageManifest(grid(5, 3), 'p'));
+    expect(Object.keys(actions)).toHaveLength(15);
+    const backKeys = Object.entries(actions).filter(([, a]) => a.UUID === BACK_TO_PARENT_UUID).map(([k]) => k);
+    expect(backKeys).toEqual(['0,0']);
+  });
+
+  it('makes every other tile an empty Multi Action that keeps its image', () => {
+    const actions = actionsOf(buildChildPageManifest(grid(5, 3), 'p'));
+    for (const [key, action] of Object.entries(actions)) {
+      if (key === '0,0') continue;
+      const [c, r] = key.split(',');
+      expect(action.UUID).toBe(WALLPAPER_ACTION_UUID);
+      expect(action.Actions).toEqual([{ Actions: [] }]);
+      expect(action.States[0].Image).toBe(`Images/tile_${c}_${r}.gif`);
+    }
+  });
+
+  it('adds a Plugin block to every action', () => {
+    const actions = actionsOf(buildChildPageManifest(grid(2, 1), 'p'));
+    expect(actions['0,0'].Plugin).toEqual({ Name: 'Open Parent Folder', UUID: BACK_TO_PARENT_UUID, Version: '1.0' });
+    expect(actions['1,0'].Plugin).toEqual({ Name: 'Multi Action', UUID: 'com.elgato.streamdeck.multiactions', Version: '1.0' });
+    const parent = actionsOf(buildParentPageManifest('child'));
+    expect(parent['0,0'].Plugin?.UUID).toBe('com.elgato.streamdeck.profile.openchild');
+  });
+
+  it('keeps a blank back key at 0,0 when an offset grid leaves it uncovered', () => {
+    const offset = grid(2, 2).map((t) => ({ ...t, col: t.col + 2, row: t.row + 1 }));
+    const actions = actionsOf(buildChildPageManifest(offset, 'p'));
+    expect(actions['0,0'].UUID).toBe(BACK_TO_PARENT_UUID);
+    expect(actions['0,0'].States[0].Image).toBe('');
+    expect(Object.values(actions).filter((a) => a.UUID === BACK_TO_PARENT_UUID)).toHaveLength(1);
+    expect(actions['2,1'].UUID).toBe(WALLPAPER_ACTION_UUID);
+  });
+
+  it('uses the PNG extension for static image tiles', () => {
+    const actions = actionsOf(buildChildPageManifest(grid(2, 1, 'image/png'), 'p'));
+    expect(actions['1,0'].States[0].Image).toBe('Images/tile_1_0.png');
+    expect(tileImageName(grid(1, 1, 'image/png')[0])).toBe('tile_0_0.png');
   });
 });

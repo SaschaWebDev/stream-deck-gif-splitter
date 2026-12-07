@@ -55,7 +55,9 @@ export function UserManual() {
             a page with a single &quot;GIF&quot; button that leads to the
             animated background &mdash; use the &quot;Profile GIF button
             position&quot; grid next to the download button to choose which
-            key it sits on.
+            key it sits on. Inside the folder, the top-left key takes you
+            back. The other keys only show the animation, so you can assign
+            your own actions to them.
           </p>
           <p>
             Check out{' '}

@@ -6,6 +6,30 @@ export interface TilePosition {
   row: number;
 }
 
+export const OPEN_CHILD_UUID = 'com.elgato.streamdeck.profile.openchild';
+export const BACK_TO_PARENT_UUID = 'com.elgato.streamdeck.profile.backtoparent';
+/** Built-in "Multi Action". With no steps it does nothing, so it serves as an image-only wallpaper key. */
+export const WALLPAPER_ACTION_UUID = 'com.elgato.streamdeck.multiactions.routine';
+
+/** The `Plugin` block Stream Deck (6.9+ and 7.x) writes for each built-in action. */
+const ACTION_PLUGINS: Record<string, { Name: string; UUID: string; Version: string }> = {
+  [OPEN_CHILD_UUID]: { Name: 'Create Folder', UUID: OPEN_CHILD_UUID, Version: '1.0' },
+  [BACK_TO_PARENT_UUID]: { Name: 'Open Parent Folder', UUID: BACK_TO_PARENT_UUID, Version: '1.0' },
+  [WALLPAPER_ACTION_UUID]: { Name: 'Multi Action', UUID: 'com.elgato.streamdeck.multiactions', Version: '1.0' },
+};
+
+/** Adds the per-action fields Stream Deck writes in its own exports (Plugin, Resources). */
+function withPluginFields(action: Record<string, unknown>): Record<string, unknown> {
+  const plugin = ACTION_PLUGINS[action.UUID as string];
+  return { ...action, ...(plugin ? { Plugin: plugin } : {}), Resources: null };
+}
+
+/** File name of a tile image, extension from its blob type (static image mode produces PNG tiles). */
+export function tileImageName(tile: SplitResult): string {
+  const ext = tile.blob.type === 'image/png' ? 'png' : 'gif';
+  return `tile_${tile.col}_${tile.row}.${ext}`;
+}
+
 const BASE32HEX = '0123456789ABCDEFGHIJKLMNOPQRSTUV';
 
 /**
@@ -57,7 +81,7 @@ export function buildParentPageManifest(
     Controllers: [
       {
         Actions: {
-          [`${entryPos.col},${entryPos.row}`]: {
+          [`${entryPos.col},${entryPos.row}`]: withPluginFields({
             ActionID: crypto.randomUUID(),
             LinkedTitle: false,
             Name: 'Create Folder',
@@ -79,8 +103,8 @@ export function buildParentPageManifest(
                 Title: 'GIF',
               },
             ],
-            UUID: 'com.elgato.streamdeck.profile.openchild',
-          },
+            UUID: OPEN_CHILD_UUID,
+          }),
         },
         Type: 'Keypad',
       },
@@ -90,6 +114,25 @@ export function buildParentPageManifest(
   };
 }
 
+function tileState(image: string): Record<string, unknown> {
+  return {
+    FontFamily: '',
+    FontSize: 9,
+    FontStyle: '',
+    FontUnderline: false,
+    Image: image,
+    OutlineThickness: 2,
+    ShowTitle: false,
+    TitleAlignment: 'bottom',
+    TitleColor: '#ffffff',
+  };
+}
+
+/**
+ * Folder page holding the wallpaper. Key 0,0 is the folder's single back key.
+ * Every other tile is an empty Multi Action: Stream Deck 7 keeps only one back action
+ * per folder page when importing a profile, and drops the others with their images.
+ */
 export function buildChildPageManifest(
   tiles: SplitResult[],
   profileName: string,
@@ -98,53 +141,41 @@ export function buildChildPageManifest(
 
   for (const tile of tiles) {
     const key = `${tile.col},${tile.row}`;
-    actions[key] = {
-      ActionID: crypto.randomUUID(),
-      LinkedTitle: false,
-      Name: 'Back',
-      Settings: {},
-      State: 0,
-      States: [
-        {
-          FontFamily: '',
-          FontSize: 9,
-          FontStyle: '',
-          FontUnderline: false,
-          Image: `Images/tile_${tile.col}_${tile.row}.gif`,
-          OutlineThickness: 2,
-          ShowTitle: false,
-          TitleAlignment: 'bottom',
-          TitleColor: '#ffffff',
-        },
-      ],
-      UUID: 'com.elgato.streamdeck.profile.backtoparent',
-    };
+    const state = tileState(`Images/${tileImageName(tile)}`);
+    actions[key] = key === '0,0'
+      ? withPluginFields({
+          ActionID: crypto.randomUUID(),
+          LinkedTitle: false,
+          Name: 'Back',
+          Settings: {},
+          State: 0,
+          States: [state],
+          UUID: BACK_TO_PARENT_UUID,
+        })
+      : withPluginFields({
+          ActionID: crypto.randomUUID(),
+          Actions: [{ Actions: [] }],
+          LinkedTitle: false,
+          Name: 'Multi Action',
+          Settings: {},
+          State: 0,
+          States: [state],
+          UUID: WALLPAPER_ACTION_UUID,
+        });
   }
 
-  // Ensure position 0,0 always has a backtoparent action — the Stream Deck
-  // software requires it for child profiles to render correctly.
+  // Keep a back key at 0,0 even when no tile covers it (custom grid offset),
+  // so the folder can always be left.
   if (!actions['0,0']) {
-    actions['0,0'] = {
+    actions['0,0'] = withPluginFields({
       ActionID: crypto.randomUUID(),
       LinkedTitle: false,
       Name: 'Back',
       Settings: {},
       State: 0,
-      States: [
-        {
-          FontFamily: '',
-          FontSize: 9,
-          FontStyle: '',
-          FontUnderline: false,
-          Image: '',
-          OutlineThickness: 2,
-          ShowTitle: false,
-          TitleAlignment: 'bottom',
-          TitleColor: '#ffffff',
-        },
-      ],
-      UUID: 'com.elgato.streamdeck.profile.backtoparent',
-    };
+      States: [tileState('')],
+      UUID: BACK_TO_PARENT_UUID,
+    });
   }
 
   return {
@@ -169,16 +200,9 @@ export async function generateStreamDeckProfile(
   const parentPageUUID = crypto.randomUUID();
   const childPageUUID = crypto.randomUUID();
 
-  const encodedParentFolder = encodePageFolder(parentPageUUID);
-  const encodedChildFolder = encodePageFolder(childPageUUID);
-
-  const rootManifest = buildRootManifest(profileName, parentPageUUID, deviceModel);
-  const parentPageManifest = buildParentPageManifest(childPageUUID, entryPos);
-  const childPageManifest = buildChildPageManifest(results, profileName);
-
-  const rootManifestJson = JSON.stringify(rootManifest);
-  const parentManifestJson = JSON.stringify(parentPageManifest);
-  const childManifestJson = JSON.stringify(childPageManifest);
+  const rootManifestJson = JSON.stringify(buildRootManifest(profileName, parentPageUUID, deviceModel));
+  const parentManifestJson = JSON.stringify(buildParentPageManifest(childPageUUID, entryPos));
+  const childManifestJson = JSON.stringify(buildChildPageManifest(results, profileName));
 
   const zip = new JSZip();
   const rootFolder = zip.folder(`${rootUUID}.sdProfile`)!;
@@ -190,19 +214,19 @@ export async function generateStreamDeckProfile(
   const profilesFolder = rootFolder.folder('Profiles')!;
 
   // Parent page — has a single "GIF" button that opens the child
-  const parentFolder = profilesFolder.folder(encodedParentFolder)!;
+  const parentFolder = profilesFolder.folder(encodePageFolder(parentPageUUID))!;
   parentFolder.file('manifest.json', parentManifestJson);
   parentFolder.file('manifest.json.bak', parentManifestJson);
   parentFolder.folder('Images');
 
-  // Child page — the wallpaper grid with tile GIFs
-  const childFolder = profilesFolder.folder(encodedChildFolder)!;
+  // Child page — the wallpaper grid with tile images
+  const childFolder = profilesFolder.folder(encodePageFolder(childPageUUID))!;
   childFolder.file('manifest.json', childManifestJson);
   childFolder.file('manifest.json.bak', childManifestJson);
 
   const imagesFolder = childFolder.folder('Images')!;
   for (const tile of results) {
-    imagesFolder.file(`tile_${tile.col}_${tile.row}.gif`, tile.blob);
+    imagesFolder.file(tileImageName(tile), tile.blob);
   }
 
   return zip.generateAsync({ type: 'blob' });
