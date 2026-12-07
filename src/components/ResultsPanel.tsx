@@ -1,4 +1,30 @@
-import type { ResultsPanelProps } from '../types';
+import type { ResultsPanelProps, SplitResult, TileIcon } from '../types';
+import { buildIconSvgUrl } from '../services/iconify';
+import { computeIconBox, isFfmpegIcon } from '../services/iconOverlay';
+import { ICON_DRAG_MIME } from '../utils/iconDrag';
+
+function IconPreview({ icon }: { icon: TileIcon }) {
+  const label = icon.label.trim();
+  // Percent-based box mirrors the export layout (tiles are square in the mockup)
+  const box = computeIconBox(100, 100, icon.scale, label.length > 0);
+  const src = icon.source.kind === 'iconify'
+    ? buildIconSvgUrl(icon.source.id, icon.color)
+    : icon.source.url;
+  const shadow = icon.shadow && !isFfmpegIcon(icon);
+  return (
+    <>
+      <img
+        className={`hw-tile-icon${shadow ? ' hw-tile-icon-shadow' : ''}`}
+        src={src}
+        alt=''
+        crossOrigin={icon.source.kind === 'iconify' ? 'anonymous' : undefined}
+        draggable={false}
+        style={{ left: `${box.x}%`, top: `${box.y}%`, width: `${box.w}%`, height: `${box.h}%` }}
+      />
+      {label && <span className='hw-tile-label'>{label}</span>}
+    </>
+  );
+}
 
 export function ResultsPanel({
   file,
@@ -17,16 +43,73 @@ export function ResultsPanel({
   zipping,
   zippingProfile,
   entryPos,
+  tileIcons,
+  selectedTileKey,
+  iconsEnabled,
+  iconPanel,
+  downloadError,
   resultsRef,
   onTileLoad,
   onDownloadZip,
   onDownloadProfile,
   onEntryPosChange,
+  onTileSelect,
+  onIconDrop,
 }: ResultsPanelProps) {
   // When custom grid is active and smaller, show the full device grid
   const showFullDevice = customGridEnabled && (preset.cols < basePreset.cols || preset.rows < basePreset.rows);
   const mockupCols = showFullDevice ? basePreset.cols : preset.cols;
   const mockupRows = showFullDevice ? basePreset.rows : preset.rows;
+
+  const renderTile = (tile: SplitResult, reactKey: string) => {
+    const key = `${tile.col},${tile.row}`;
+    const icon = tileIcons[key];
+    const selected = iconsEnabled && selectedTileKey === key;
+    const interactive = iconsEnabled
+      ? {
+          role: 'button' as const,
+          tabIndex: 0,
+          'aria-pressed': selected,
+          'aria-label': `Key column ${tile.col + 1}, row ${tile.row + 1}${icon ? ' (has icon)' : ''}`,
+          onClick: () => onTileSelect(selected ? null : key),
+          onKeyDown: (e: React.KeyboardEvent) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              onTileSelect(selected ? null : key);
+            }
+          },
+          onDragOver: (e: React.DragEvent) => {
+            if (e.dataTransfer.types.includes(ICON_DRAG_MIME)) {
+              e.preventDefault();
+              e.dataTransfer.dropEffect = 'copy';
+            }
+          },
+          onDrop: (e: React.DragEvent) => {
+            const raw = e.dataTransfer.getData(ICON_DRAG_MIME);
+            if (raw) {
+              e.preventDefault();
+              onIconDrop(key, raw);
+            }
+          },
+        }
+      : {};
+    return (
+      <div
+        key={reactKey}
+        className={`hw-tile-button${iconsEnabled ? ' hw-tile-editable' : ''}${selected ? ' hw-tile-selected' : ''}`}
+        {...interactive}
+      >
+        <img
+          key={tileSyncKey}
+          src={tile.url}
+          alt={tile.filename}
+          onLoad={onTileLoad}
+          draggable={false}
+        />
+        {icon && <IconPreview icon={icon} />}
+      </div>
+    );
+  };
 
   return (
     <div ref={resultsRef}>
@@ -87,6 +170,9 @@ export function ResultsPanel({
                   </div>
                 </div>
               )}
+              {downloadError && (
+                <p className='hw-download-error' role='alert'>{downloadError}</p>
+              )}
             </div>
           )}
 
@@ -139,18 +225,7 @@ export function ResultsPanel({
                             const tile = results.find(
                               (t) => t.col === tileCol && t.row === tileRow,
                             );
-                            if (tile) {
-                              return (
-                                <div key={`${r}-${c}`} className='hw-tile-button'>
-                                  <img
-                                    key={tileSyncKey}
-                                    src={tile.url}
-                                    alt={tile.filename}
-                                    onLoad={onTileLoad}
-                                  />
-                                </div>
-                              );
-                            }
+                            if (tile) return renderTile(tile, `${r}-${c}`);
                           }
 
                           return (
@@ -164,16 +239,7 @@ export function ResultsPanel({
                         // Normal mode: render tiles sequentially
                         const tile = results[r * mockupCols + c];
                         if (!tile) return <div key={`${r}-${c}`} className='hw-tile-button hw-tile-blank' />;
-                        return (
-                          <div key={`${r}-${c}`} className='hw-tile-button'>
-                            <img
-                              key={tileSyncKey}
-                              src={tile.url}
-                              alt={tile.filename}
-                              onLoad={onTileLoad}
-                            />
-                          </div>
-                        );
+                        return renderTile(tile, `${r}-${c}`);
                       }),
                     )}
                   </div>
@@ -181,6 +247,8 @@ export function ResultsPanel({
               </>
             )}
           </div>
+
+          {iconsEnabled && tilesReady && iconPanel}
         </section>
       )}
     </div>

@@ -114,7 +114,7 @@ export function buildParentPageManifest(
   };
 }
 
-function tileState(image: string): Record<string, unknown> {
+function tileState(image: string, label: string): Record<string, unknown> {
   return {
     FontFamily: '',
     FontSize: 9,
@@ -122,9 +122,10 @@ function tileState(image: string): Record<string, unknown> {
     FontUnderline: false,
     Image: image,
     OutlineThickness: 2,
-    ShowTitle: false,
+    ShowTitle: label.length > 0,
     TitleAlignment: 'bottom',
     TitleColor: '#ffffff',
+    ...(label ? { Title: label } : {}),
   };
 }
 
@@ -136,12 +137,14 @@ function tileState(image: string): Record<string, unknown> {
 export function buildChildPageManifest(
   tiles: SplitResult[],
   profileName: string,
+  labels: Record<string, string> = {},
 ): Record<string, unknown> {
   const actions: Record<string, unknown> = {};
 
   for (const tile of tiles) {
     const key = `${tile.col},${tile.row}`;
-    const state = tileState(`Images/${tileImageName(tile)}`);
+    const label = labels[key]?.trim() ?? '';
+    const state = tileState(`Images/${tileImageName(tile)}`, label);
     actions[key] = key === '0,0'
       ? withPluginFields({
           ActionID: crypto.randomUUID(),
@@ -173,7 +176,7 @@ export function buildChildPageManifest(
       Name: 'Back',
       Settings: {},
       State: 0,
-      States: [tileState('')],
+      States: [tileState('', '')],
       UUID: BACK_TO_PARENT_UUID,
     });
   }
@@ -195,6 +198,7 @@ export async function generateStreamDeckProfile(
   profileName: string,
   deviceModel: string,
   entryPos?: TilePosition,
+  labels?: Record<string, string>,
 ): Promise<Blob> {
   const rootUUID = crypto.randomUUID().toUpperCase();
   const parentPageUUID = crypto.randomUUID();
@@ -202,7 +206,7 @@ export async function generateStreamDeckProfile(
 
   const rootManifestJson = JSON.stringify(buildRootManifest(profileName, parentPageUUID, deviceModel));
   const parentManifestJson = JSON.stringify(buildParentPageManifest(childPageUUID, entryPos));
-  const childManifestJson = JSON.stringify(buildChildPageManifest(results, profileName));
+  const childManifestJson = JSON.stringify(buildChildPageManifest(results, profileName, labels));
 
   const zip = new JSZip();
   const rootFolder = zip.folder(`${rootUUID}.sdProfile`)!;

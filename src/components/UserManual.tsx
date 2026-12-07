@@ -72,6 +72,25 @@ export function UserManual() {
           </p>
         </details>
         <details className='hw-faq-item'>
+          <summary>Can I put icons on top of the tiles?</summary>
+          <p>
+            Yes. After splitting, an icon picker appears below the preview.
+            Search the free Iconify library or upload your own icon (PNG,
+            SVG, GIF, JPG or WebP), then drag it onto a key, or click a key
+            and then click an icon. With a key selected you can change the
+            icon&apos;s color (single-color icons only), its size and its drop
+            shadow, and add a text label. Animated GIF icons keep animating.
+          </p>
+          <p>
+            Icons are drawn into the tiles when you download, so they show
+            up in both the ZIP and the .streamDeckProfile. Labels are drawn
+            into the ZIP tiles; in the profile they become the key&apos;s
+            title, so you can still edit them in the Stream Deck software.
+            Icons come from many open-source sets with different licenses,
+            so check an icon&apos;s license before sharing your result.
+          </p>
+        </details>
+        <details className='hw-faq-item'>
           <summary>Why is the animation out of sync or laggy?</summary>
           <p>
             <strong>Out of sync:</strong> Animated buttons falling out of

@@ -19,7 +19,7 @@ export function useGifProcessor() {
   const [tileSyncKey] = useState(0);
   const tileLoadCount = useRef(0);
 
-  const { loading, cropGif, splitGif, generateScreensaver, generateAnimatedScreensaver, extractCroppedFrame, extractFrames, cleanup, progress, resetProgress } = useFFmpeg();
+  const { loading, cropGif, splitGif, generateScreensaver, generateAnimatedScreensaver, extractCroppedFrame, extractFrames, overlayTiles, cleanup, progress, resetProgress } = useFFmpeg();
 
   const isSplitting = progress !== null && progress.phase !== 'done';
 
@@ -169,6 +169,7 @@ export function useGifProcessor() {
     performGenerateScreensaver,
     extractCroppedFrame,
     extractFrames,
+    overlayTiles,
     handleTileLoad,
     resetProcessor,
     clearResults,

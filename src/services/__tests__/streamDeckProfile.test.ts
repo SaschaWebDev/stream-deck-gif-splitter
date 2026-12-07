@@ -101,6 +101,22 @@ describe('buildParentPageManifest', () => {
   });
 });
 
+describe('buildChildPageManifest labels', () => {
+  type State = { ShowTitle: boolean; Title?: string; Image: string };
+  type Manifest = { Controllers: { Actions: Record<string, { States: State[] }> }[] };
+  const tile = (col: number, row: number): SplitResult => ({
+    col, row, blob: new Blob(), url: '', filename: `t_${col}_${row}.gif`,
+  });
+
+  it('shows a key title only for labelled tiles', () => {
+    const manifest = buildChildPageManifest([tile(0, 0), tile(1, 0)], 'p', { '1,0': '  Discord ' }) as Manifest;
+    const actions = manifest.Controllers[0].Actions;
+    expect(actions['1,0'].States[0]).toMatchObject({ ShowTitle: true, Title: 'Discord' });
+    expect(actions['0,0'].States[0].ShowTitle).toBe(false);
+    expect(actions['0,0'].States[0].Title).toBeUndefined();
+  });
+});
+
 describe('buildChildPageManifest: Stream Deck 7 import compatibility', () => {
   type Action = {
     UUID: string;
@@ -158,5 +174,11 @@ describe('buildChildPageManifest: Stream Deck 7 import compatibility', () => {
     const actions = actionsOf(buildChildPageManifest(grid(2, 1, 'image/png'), 'p'));
     expect(actions['1,0'].States[0].Image).toBe('Images/tile_1_0.png');
     expect(tileImageName(grid(1, 1, 'image/png')[0])).toBe('tile_0_0.png');
+  });
+
+  it('shows labels as titles on both the back key and wallpaper keys', () => {
+    const actions = actionsOf(buildChildPageManifest(grid(2, 1), 'p', { '0,0': 'Exit', '1,0': 'OBS' }));
+    expect(actions['0,0'].States[0]).toMatchObject({ ShowTitle: true, Title: 'Exit' });
+    expect(actions['1,0'].States[0]).toMatchObject({ ShowTitle: true, Title: 'OBS' });
   });
 });

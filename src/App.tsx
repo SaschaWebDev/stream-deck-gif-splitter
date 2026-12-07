@@ -5,6 +5,9 @@ import { useGifProcessor } from './hooks/useGifProcessor';
 import { useGifSync } from './hooks/useGifSync';
 import { useAutoScroll } from './hooks/useAutoScroll';
 import { useDownload } from './hooks/useDownload';
+import { useTileIcons, labelsFromIcons } from './hooks/useTileIcons';
+import { getImageSize, prepareOverlayJobs } from './services/iconOverlay';
+import { decodeIconDrag } from './utils/iconDrag';
 import { PRESETS } from './constants/presets';
 import { formatSize } from './utils/format';
 import { parseGifDuration } from './utils/gifDuration';
@@ -16,7 +19,8 @@ import { CropPreview } from './components/CropPreview';
 import { ResultsPanel } from './components/ResultsPanel';
 import { ScreensaverPanel } from './components/ScreensaverPanel';
 import { UserManual } from './components/UserManual';
-import type { AppMode, TilePosition } from './types';
+import { IconPicker } from './components/IconPicker';
+import type { AppMode, SplitResult, TilePosition } from './types';
 import './App.css';
 
 function App() {
@@ -96,6 +100,7 @@ function App() {
     performGenerateScreensaver,
     extractCroppedFrame,
     extractFrames,
+    overlayTiles,
     handleTileLoad,
     resetProcessor,
     clearResults,
@@ -104,7 +109,19 @@ function App() {
 
   const syncedSrcs = useGifSync(preview, croppedPreview, isCropping, cropSyncKey);
   const resultsRef = useAutoScroll(isSplitting);
-  const { zipping, zippingProfile, downloadZip, downloadProfile } = useDownload();
+  const { zipping, zippingProfile, downloadError, downloadZip, downloadProfile } = useDownload();
+  const {
+    icons: tileIcons,
+    selectedKey: selectedTileKey,
+    uploads: iconUploads,
+    uploadError: iconUploadError,
+    selectTile,
+    applyIcon,
+    updateIcon,
+    removeIcon,
+    clearIcons,
+    addUpload,
+  } = useTileIcons(results);
 
   // --- Coordination handlers ---
 
@@ -442,18 +459,58 @@ function App() {
     row: Math.min(rawEntryPos.row, basePreset.rows - 1),
   }), [rawEntryPos, basePreset.cols, basePreset.rows]);
 
+  /** Burns the tile icons into the tiles (labels too for the zip; profiles use key titles instead). */
+  const makeIconOverlayStep = useCallback((includeLabel: boolean) => {
+    if (Object.keys(tileIcons).length === 0) return undefined;
+    return async (tiles: SplitResult[]) => {
+      if (tiles.length === 0) return tiles;
+      const { w, h } = await getImageSize(tiles[0].blob);
+      const jobs = await prepareOverlayJobs(
+        tiles.map((t) => ({ key: `${t.col},${t.row}`, width: w, height: h })),
+        tileIcons,
+        includeLabel,
+      );
+      return overlayTiles(tiles, jobs);
+    };
+  }, [tileIcons, overlayTiles]);
+
   const handleDownloadZip = useCallback(() => {
-    if (file) downloadZip(results, file, cutoffMode);
-  }, [file, results, cutoffMode, downloadZip]);
+    if (file) downloadZip(results, file, cutoffMode, makeIconOverlayStep(true));
+  }, [file, results, cutoffMode, downloadZip, makeIconOverlayStep]);
 
   const handleDownloadProfile = useCallback(() => {
     if (!file) return;
-    // When custom grid is active, offset tile positions so the profile places them correctly on the full device
-    const offsetResults = customGridEnabled
-      ? results.map((r) => ({ ...r, col: r.col + gridOffsetCol, row: r.row + gridOffsetRow }))
-      : results;
-    downloadProfile(offsetResults, file, preset, entryPos);
-  }, [file, results, preset, customGridEnabled, gridOffsetCol, gridOffsetRow, entryPos, downloadProfile]);
+    const overlayStep = makeIconOverlayStep(false);
+    // Icons are keyed by the tiles' own positions, so overlay before offsetting
+    const offset = (r: SplitResult) => ({ ...r, col: r.col + gridOffsetCol, row: r.row + gridOffsetRow });
+    const prepare = async (tiles: SplitResult[]) => {
+      const withIcons = overlayStep ? await overlayStep(tiles) : tiles;
+      // When custom grid is active, offset tile positions so the profile places them correctly on the full device
+      return customGridEnabled ? withIcons.map(offset) : withIcons;
+    };
+    const labels: Record<string, string> = {};
+    for (const [key, label] of Object.entries(labelsFromIcons(tileIcons))) {
+      const [c, r] = key.split(',').map(Number);
+      labels[customGridEnabled ? `${c + gridOffsetCol},${r + gridOffsetRow}` : key] = label;
+    }
+    downloadProfile(results, file, preset, entryPos, labels, prepare);
+  }, [file, results, preset, customGridEnabled, gridOffsetCol, gridOffsetRow, entryPos, tileIcons, downloadProfile, makeIconOverlayStep]);
+
+  const handleIconDrop = useCallback((key: string, raw: string) => {
+    const payload = decodeIconDrag(raw);
+    if (!payload) return;
+    if (payload.kind === 'iconify') applyIcon(key, payload);
+    else if (iconUploads[payload.index]) applyIcon(key, iconUploads[payload.index]);
+  }, [applyIcon, iconUploads]);
+
+  const handleIconUpload = useCallback((f: File) => {
+    const upload = addUpload(f);
+    // Uploading with a key selected applies it right away
+    if (upload && selectedTileKey) applyIcon(selectedTileKey, upload);
+  }, [addUpload, applyIcon, selectedTileKey]);
+
+  const exporting = zipping || zippingProfile;
+  const selectedTile = selectedTileKey ? selectedTileKey.split(',').map(Number) : null;
 
   return (
     <div className='hw-page'>
@@ -610,11 +667,32 @@ function App() {
               zipping={zipping}
               zippingProfile={zippingProfile}
               entryPos={entryPos}
+              tileIcons={tileIcons}
+              selectedTileKey={selectedTileKey}
+              iconsEnabled={!isSplitting && results.length > 0}
+              downloadError={downloadError}
+              iconPanel={
+                <IconPicker
+                  uploads={iconUploads}
+                  uploadError={iconUploadError}
+                  selectedLabel={selectedTile ? `column ${selectedTile[0] + 1}, row ${selectedTile[1] + 1}` : null}
+                  selectedIcon={selectedTileKey ? tileIcons[selectedTileKey] ?? null : null}
+                  hasIcons={Object.keys(tileIcons).length > 0}
+                  disabled={exporting}
+                  onApply={(source) => selectedTileKey && applyIcon(selectedTileKey, source)}
+                  onUpload={handleIconUpload}
+                  onUpdate={(patch) => selectedTileKey && updateIcon(selectedTileKey, patch)}
+                  onRemove={() => selectedTileKey && removeIcon(selectedTileKey)}
+                  onClearAll={clearIcons}
+                />
+              }
               resultsRef={resultsRef}
               onTileLoad={handleTileLoad}
               onDownloadZip={handleDownloadZip}
               onDownloadProfile={handleDownloadProfile}
               onEntryPosChange={setEntryPos}
+              onTileSelect={selectTile}
+              onIconDrop={handleIconDrop}
             />
           ) : (
             <ScreensaverPanel

@@ -117,4 +117,31 @@ export interface ResultsPanelProps {
   onDownloadZip: () => void;
   onDownloadProfile: () => void;
   onEntryPosChange: (pos: import('../services/streamDeckProfile').TilePosition) => void;
+  tileIcons: TileIcons;
+  selectedTileKey: string | null;
+  /** Icons can be edited (results exist and nothing is being exported). */
+  iconsEnabled: boolean;
+  iconPanel: React.ReactNode;
+  downloadError: string | null;
+  onTileSelect: (key: string | null) => void;
+  /** Raw drag payload dropped onto the tile with the given "col,row". */
+  onIconDrop: (key: string, raw: string) => void;
 }
+
+export type TileIconSource =
+  | { kind: 'iconify'; id: string }
+  | { kind: 'upload'; file: Blob; mime: string; url: string; name: string };
+
+export interface TileIcon {
+  source: TileIconSource;
+  /** Icon color for single-color Iconify icons (ignored for uploads). */
+  color: string;
+  /** Icon size as a fraction of the tile (0.3–0.9). */
+  scale: number;
+  shadow: boolean;
+  /** Optional text label; '' = none. */
+  label: string;
+}
+
+/** Tile icons keyed by the tile's own `"col,row"` (relative to the split results). */
+export type TileIcons = Record<string, TileIcon>;

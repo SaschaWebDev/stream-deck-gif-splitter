@@ -2,6 +2,7 @@ import { useRef, useCallback, useState } from 'react'
 import { FFmpeg } from '@ffmpeg/ffmpeg'
 import { toBlobURL, fetchFile } from '@ffmpeg/util'
 import { buildScaleCropFilter, buildTrimArgs } from '../utils/crop'
+import { buildOverlayCommand, type TileOverlayJob } from './iconOverlay'
 
 export interface SplitResult {
   row: number
@@ -393,6 +394,62 @@ export function useFFmpeg() {
     }
   }, [])
 
+  /** Composite icon overlays onto tiles. `jobs` is keyed by "col,row"; tiles without a job are
+   *  returned unchanged. Returned tiles have fresh blob URLs the caller must revoke. */
+  const overlayTiles = useCallback(async (
+    tiles: SplitResult[],
+    jobs: Map<string, TileOverlayJob>,
+  ): Promise<SplitResult[]> => {
+    if (jobs.size === 0) return tiles
+    await ensureLoaded()
+    const ffmpeg = ffmpegRef.current!
+    const out: SplitResult[] = []
+
+    for (const tile of tiles) {
+      const job = jobs.get(`${tile.col},${tile.row}`)
+      if (!job) {
+        out.push(tile)
+        continue
+      }
+
+      const gifTile = tile.blob.type === 'image/gif'
+      const ext = gifTile ? 'gif' : 'png'
+      const files = { tile: `ovl_tile.${ext}`, png: 'ovl_icon.png', gifIcon: 'ovl_icon.gif' }
+      const outName = `ovl_out.${ext}`
+
+      await ffmpeg.writeFile(files.tile, new Uint8Array(await tile.blob.arrayBuffer()))
+      if (job.overlayPng) await ffmpeg.writeFile(files.png, new Uint8Array(await job.overlayPng.arrayBuffer()))
+      if (job.gifIcon) await ffmpeg.writeFile(files.gifIcon, new Uint8Array(await job.gifIcon.blob.arrayBuffer()))
+
+      const { inputs, filter, extraOutputArgs } = buildOverlayCommand(
+        { gifTile, hasPng: !!job.overlayPng, gifIconRect: job.gifIcon?.rect },
+        files,
+      )
+
+      try {
+        const code = await ffmpeg.exec([
+          ...inputs,
+          '-filter_complex', filter,
+          '-map', '[out]',
+          ...extraOutputArgs,
+          '-y', outName,
+        ])
+        if (code !== 0) throw new Error(`Failed to apply icon to tile ${tile.col + 1},${tile.row + 1}`)
+
+        const data = await ffmpeg.readFile(outName)
+        const part: BlobPart = typeof data === 'string' ? data : new Uint8Array(data)
+        const blob = new Blob([part], { type: `image/${ext}` })
+        out.push({ ...tile, blob, url: URL.createObjectURL(blob) })
+      } finally {
+        for (const f of [files.tile, files.png, files.gifIcon, outName]) {
+          try { await ffmpeg.deleteFile(f) } catch { /* not written */ }
+        }
+      }
+    }
+
+    return out
+  }, [ensureLoaded])
+
   /** Remove the cropped.gif from the virtual FS. */
   const cleanup = useCallback(async () => {
     if (!ffmpegRef.current) return
@@ -403,5 +460,5 @@ export function useFFmpeg() {
     setProgress(null)
   }, [])
 
-  return { loading, ensureLoaded, cropGif, splitGif, generateScreensaver, generateAnimatedScreensaver, extractCroppedFrame, extractFrames, cleanup, progress, resetProgress }
+  return { loading, ensureLoaded, cropGif, splitGif, generateScreensaver, generateAnimatedScreensaver, extractCroppedFrame, extractFrames, overlayTiles, cleanup, progress, resetProgress }
 }
