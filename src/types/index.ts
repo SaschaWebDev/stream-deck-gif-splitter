@@ -119,9 +119,11 @@ export interface ResultsPanelProps {
   onEntryPosChange: (pos: import('../services/streamDeckProfile').TilePosition) => void;
   tileIcons: TileIcons;
   selectedTileKey: string | null;
-  /** Icons can be edited (results exist and nothing is being exported). */
+  /** Icons can be edited (results exist and the icon picker is open). */
   iconsEnabled: boolean;
   iconPanel: React.ReactNode;
+  iconPickerOpen: boolean;
+  onToggleIconPicker: () => void;
   downloadError: string | null;
   onTileSelect: (key: string | null) => void;
   /** Raw drag payload dropped onto the tile with the given "col,row". */

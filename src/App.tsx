@@ -122,6 +122,13 @@ function App() {
     clearIcons,
     addUpload,
   } = useTileIcons(results);
+  const [iconPickerOpen, setIconPickerOpen] = useState(false);
+
+  const handleToggleIconPicker = useCallback(() => {
+    // Closing the picker also drops the key selection, since keys stop being editable
+    if (iconPickerOpen) selectTile(null);
+    setIconPickerOpen(!iconPickerOpen);
+  }, [iconPickerOpen, selectTile]);
 
   // --- Coordination handlers ---
 
@@ -669,7 +676,9 @@ function App() {
               entryPos={entryPos}
               tileIcons={tileIcons}
               selectedTileKey={selectedTileKey}
-              iconsEnabled={!isSplitting && results.length > 0}
+              iconsEnabled={!isSplitting && results.length > 0 && iconPickerOpen}
+              iconPickerOpen={iconPickerOpen}
+              onToggleIconPicker={handleToggleIconPicker}
               downloadError={downloadError}
               iconPanel={
                 <IconPicker

@@ -74,7 +74,8 @@ export function UserManual() {
         <details className='hw-faq-item'>
           <summary>Can I put icons on top of the tiles?</summary>
           <p>
-            Yes. After splitting, an icon picker appears below the preview.
+            Yes. After splitting, click &quot;Choose icons for my tiles!&quot;
+            below the preview to open the icon picker.
             Search the free Iconify library or upload your own icon (PNG,
             SVG, GIF, JPG or WebP), then drag it onto a key, or click a key
             and then click an icon. With a key selected you can change the

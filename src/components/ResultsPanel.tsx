@@ -47,6 +47,8 @@ export function ResultsPanel({
   selectedTileKey,
   iconsEnabled,
   iconPanel,
+  iconPickerOpen,
+  onToggleIconPicker,
   downloadError,
   resultsRef,
   onTileLoad,
@@ -248,7 +250,20 @@ export function ResultsPanel({
             )}
           </div>
 
-          {iconsEnabled && tilesReady && iconPanel}
+          {!isSplitting && results.length > 0 && tilesReady && (
+            <>
+              <div className='hw-split-actions'>
+                <button
+                  className='hw-split-button'
+                  onClick={onToggleIconPicker}
+                  aria-expanded={iconPickerOpen}
+                >
+                  {iconPickerOpen ? 'Hide icon picker' : 'Choose icons for my tiles!'}
+                </button>
+              </div>
+              {iconPickerOpen && iconPanel}
+            </>
+          )}
         </section>
       )}
     </div>
